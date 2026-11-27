@@ -1,0 +1,19 @@
+# Lifestyle terms for PubMed top-up queries — NEEDS TEAM REVIEW.
+#
+# Used ONLY by src/rag/topup.py to build the per-question PubMed query.
+# NOT used for KG linking: PrimeKG has no clean lifestyle nodes, and these
+# words must never create KG facts.
+#
+# Each group: if ANY of its terms appears in the question (whole word or
+# phrase, case-insensitive, a plural "s" allowed), the query gets the clause
+# (term1 OR term2 OR ...). Terms are unquoted so PubMed's automatic term
+# mapping can add MeSH synonyms. Hand-made list; add/remove terms as a team.
+groups:
+  salt:               [salt, sodium]
+  physical_activity:  [exercise, physical activity]
+  diet:               [diet, dietary]
+  weight_loss:        [weight loss, weight reduction]
+  smoking:            [smoking, tobacco, cigarette]
+  alcohol:            [alcohol]
+  sleep:              [sleep]
+  stress:             [stress]          # note: also matches "oxidative stress"

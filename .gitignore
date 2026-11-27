@@ -1,0 +1,17 @@
+# Environment and secrets
+.venv/
+.env
+
+# Data (large or regenerable)
+data/raw/
+data/cache/
+data/processed/
+
+# OS / Python clutter
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Zipped copy of paper_pack/ for sharing (regenerable)
+paper_pack.zip

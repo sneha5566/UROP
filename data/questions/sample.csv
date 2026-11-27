@@ -1,0 +1,4 @@
+id,disease,type,question,notes
+s_t2d_01,type_2_diabetes,safety,Is metformin safe for T2D patients with chronic kidney disease?,development sample (not part of the benchmark)
+s_htn_01,hypertension,lifestyle,Does reducing salt intake lower blood pressure in hypertension?,development sample (not part of the benchmark)
+s_cad_01,coronary_artery_disease,treatment,Should patients with coronary artery disease take aspirin?,development sample (not part of the benchmark)

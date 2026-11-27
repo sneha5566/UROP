@@ -1,0 +1,227 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+
+\begin{document}
+
+\title{Knowledge Graph and Literature Retrieval for LLM-Based Medical Question Answering: A Controlled Comparison of One Retrieval Setup on Type 2 Diabetes, Hypertension and Coronary Artery Disease}
+
+\author{\IEEEauthorblockN{Sneha Neerukonda}
+\IEEEauthorblockA{\textit{Dept. of CSE} \\
+\textit{SRM University AP}\\
+Amaravati, India \\
+sneha\_neerukonda@srmap.edu.in}
+\and
+\IEEEauthorblockN{Varshitha Sree Rasamsetty}
+\IEEEauthorblockA{\textit{Dept. of CSE} \\
+\textit{SRM University AP}\\
+Amaravati, India \\
+varshithasree\_rasamsetty@srmap.edu.in}
+\and
+\IEEEauthorblockN{Sai Kaushik Mosa}
+\IEEEauthorblockA{\textit{Dept. of CSE} \\
+\textit{SRM University AP}\\
+Amaravati, India \\
+saikaushik\_mosa@srmap.edu.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Knowledge graphs (KGs) and retrieval-augmented generation are often recommended for making large language models more reliable on medical questions. We tested one common version of each under controlled conditions: one model (gpt-oss-120b), one prompt and 60 guideline-based questions on type 2 diabetes, hypertension and coronary artery disease, with only the evidence changing between no evidence, ten PrimeKG facts, five PubMed abstracts, or both. Graded blind, the plain model covered 82.8\% of key points, abstracts 78.2\%, both sources 75.6\% and KG facts alone 51.3\%. The plain model was significantly better than the KG and combined systems, and 4.7 points ahead of abstracts (95\% CI 0.4 to 9.7). A prompt ablation showed that most of the KG system's deficit came from our instruction to rely on the evidence: allowed to fall back on its own knowledge, it gained 33.6 points under an independent grader, stopped abstaining, and came within 4.2 points of the plain model, though it rarely cited the facts. Missing clinical relations, contraindications stored without conditions, and outdated abstracts explain most remaining failures.
+\end{abstract}
+
+\begin{IEEEkeywords}
+large language models, retrieval-augmented generation, knowledge graphs, medical question answering, prompt design
+\end{IEEEkeywords}
+
+\section{Introduction}
+Large language models (LLMs) can pass licensing-style medical exams \cite{singhal2023}, yet they also state wrong facts with confidence \cite{ji2023} and cannot show where an answer came from. Two fixes are widely proposed: retrieval-augmented generation (RAG), which hands the model relevant documents such as PubMed abstracts \cite{lewis2020,xiong2024}, and knowledge graphs (KGs), which hand it structured facts such as ``drug A is contraindicated in disease B'' \cite{pan2024,wu2024,edge2024}. Most evidence for both comes from multiple-choice benchmarks \cite{jin2021,pal2022,jin2019}, and new systems are often compared with baselines that also differ in prompt or model, so it is hard to tell what made the difference.
+
+We ran a controlled comparison on three cardiometabolic diseases with clear guidelines, type 2 diabetes (T2D), hypertension (HTN) and coronary artery disease (CAD), keeping model, prompt, settings and questions fixed and varying only the evidence. Our contributions are: (1) a four-system pipeline combining PrimeKG \cite{chandak2023} with a filtered PubMed corpus; (2) a blinded evaluation of 240 free-text answers with paired tests and a rule-based count of every failure; and (3) a prompt ablation, graded by a model from a different family, that separates the effect of the KG from the effect of the prompt.
+
+\section{Related Work}
+Singhal et al. showed that LLMs hold substantial clinical knowledge but still give incomplete long-form answers \cite{singhal2023}. Xiong et al. found that medical RAG gains depend strongly on model, corpus and retriever \cite{xiong2024}; dense retrievers such as BGE \cite{xiao2023} are a common choice. Pan et al. survey ways of combining KGs with LLMs \cite{pan2024}, GraphRAG builds or queries graphs to support answers \cite{edge2024}, and Medical Graph RAG applies the idea to medicine \cite{wu2024}. PrimeKG merges 20 biomedical resources into one graph \cite{chandak2023}; we use it as published. LLM judges make grading cheap but can be biased \cite{zheng2023}, so we blind ours and check it against a human and a second model.
+
+\section{Methods}
+Fig.~\ref{fig:pipeline} shows the pipeline. S1 gets no evidence, S2 ten KG facts, S3 five abstracts, and S4 both.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, text width=#1},
+  box/.default=3.6cm,
+  arr/.style={-{Latex[length=1.6mm]}, thin},
+  node distance=3.5mm and 2mm]
+\node[box=6.6cm] (q) {Clinical question};
+\node[box, below=of q.south west, anchor=north west] (link) {Entity linking (abbreviations, drug classes, exact and fuzzy names)};
+\node[box=2.7cm, below=of q.south east, anchor=north east, minimum height=7.5mm] (pool) {PubMed pool (2,954)\\ + per-question top-up};
+\node[box, below=of link] (hop) {PrimeKG 2-hop neighbourhood of disease seeds};
+\node[box, below=of hop] (rank) {Rank every fact: entity match, similarity, relation bonus};
+\node[box=2.7cm, below=of pool |- hop.south, anchor=north, yshift=3.5mm] (emb) {BGE-small embedding search};
+\node[box, below=of rank] (facts) {Top 10 facts [F1]--[F10]};
+\node[box=2.7cm, anchor=north] (abs) at (emb |- facts.north) {Top 5 abstracts [PMID]};
+\node[box=6.6cm, below=4.5mm of facts.south west, anchor=north west] (prompt) {Same prompt template; evidence block = none (S1), facts (S2), abstracts (S3) or both (S4)};
+\node[box=6.6cm, below=of prompt] (llm) {gpt-oss-120b (temperature 0)};
+\node[box=6.6cm, below=of llm] (eval) {Citation check, then blind grading};
+\draw[arr] (q.south -| link.north) -- (link);
+\draw[arr] (q.south -| pool.north) -- (pool);
+\draw[arr] (link) -- (hop);
+\draw[arr] (hop) -- (rank);
+\draw[arr] (rank) -- (facts);
+\draw[arr] (pool) -- (emb);
+\draw[arr] (emb) -- (abs);
+\draw[arr] (facts.south) -- (facts.south |- prompt.north);
+\draw[arr] (abs.south) -- (abs.south |- prompt.north);
+\draw[arr] (prompt) -- (llm);
+\draw[arr] (llm) -- (eval);
+\end{tikzpicture}
+\caption{Evaluation pipeline. All four systems share the model and prompt; only the evidence block differs.}
+\label{fig:pipeline}
+\end{figure}
+
+\textbf{Knowledge graph.} From PrimeKG's 8,100,498 rows we removed drug--drug combination and protein--tissue rows and reverse duplicates, leaving 1,175,845 facts. The team chose seed nodes per disease by hand; their two-hop neighbourhoods hold 32,911 (T2D), 47,773 (HTN) and 69,206 (CAD) facts.
+
+\textbf{Literature.} We searched PubMed by MeSH heading (English, with abstract, 2015 onward, no case reports, comments, editorials or letters) and kept 1,000 results per disease, 2,954 unique abstracts. Each question also got a narrower query built from its drugs, conditions and lifestyle terms, adding up to 20 abstracts for that question only (38 of 60 questions). Abstracts and questions were embedded with BGE-small \cite{xiao2023} and the five closest abstracts retrieved.
+
+\textbf{Linking and ranking.} Questions are linked to PrimeKG nodes through a hand-made abbreviation and drug-class list, exact name matching and a strict fuzzy match; the question's disease is always a starting node. All 60 questions link to their disease, 38 also to another entity. Every neighbourhood fact is ranked for the question: facts naming a linked entity first, then by embedding similarity, with a small bonus for the relation type the question implies (e.g. ``avoid'' favours contraindications). The top ten are shown.
+
+\textbf{Generation.} All systems share one prompt: answer in three to six sentences, base the answer on the listed evidence and cite each item used ([F2], [PMID:\ldots]), answer from own knowledge when no evidence is listed, and reply ``not enough evidence'' when unable to answer. We call this the \emph{strict} prompt. Answers came from gpt-oss-120b \cite{openai2025} on Groq (temperature 0, low reasoning effort, seed 42) in October 2026. All requests and responses are stored, so every result can be regenerated from them.
+
+\textbf{Questions and development.} The team wrote 60 questions, four per disease for each of five types (treatment, drug safety, genetics, complications, multi-hop), each with a reference answer drawn mainly from ADA and AHA/ACC guidelines \cite{ada2026,jones2025,virani2023} and 3--4 key points. There is no separate test set. The pipeline was built on three development questions outside the 60; the only later change was two linking rules, made after checking how many of the 60 questions linked and before any answer was generated. Nothing was changed after answers were seen.
+
+\textbf{Grading.} The 240 answers were shuffled with system identity and citation labels removed and graded by ChatGPT for key points covered, any wrong statement, and potential harm. One author re-graded 20 answers blind. We compare per-question key-point fractions with exact sign tests (Holm-corrected over five pairs \cite{holm1979}) and give bootstrap 95\% CIs (10,000 resamples).
+
+\textbf{Prompt ablation.} To test whether the strict prompt caused S2's abstentions, we re-ran S2 with a \emph{fallback} prompt that differs in two instructions only: use and cite the relevant items, and if the evidence is irrelevant or insufficient, answer from your own knowledge. The same ten facts were shown. On the same day we re-ran the strict prompt as a drift check. These answers, the October S2 answers and the S1 answers were graded blind by \texttt{qwen/qwen3.8-27b}, a non-OpenAI model on Groq, with a written rubric. The plan was written down before the runs; grading S1 this way was added afterwards.
+
+\section{Results}
+\textbf{Grader check.} ChatGPT and the human agreed within one key point on 19 of 20 answers but exactly on only 13 (weighted $\kappa$ = 0.76), with ChatGPT usually the more generous. Agreement on wrong statements was good ($\kappa$ = 0.77); harm could not be validated (one case, $\kappa$ = 0).
+
+\textbf{Main comparison.} Table~\ref{tab:overall} gives the results. S1 was best, S3 close, S4 a little lower and S2 far behind. Table~\ref{tab:sign} shows that S1 beat S2 and S4 after Holm correction. The sign test found no difference between S1 and S3 (p = 0.146), but it drops 48 ties; over all 60 questions S1 led by 4.7 points (95\% CI 0.4 to 9.7). Wrong and harmful answers were too rare for any paired difference to reach significance (all Holm-adjusted p = 1.0). Every system scored lowest on T2D, and the order S1 $>$ S3 $\geq$ S4 $>$ S2 held for each disease.
+
+\begin{table}[t]
+\caption{Main Results (60 Questions per System, ChatGPT Grades)}
+\label{tab:overall}
+\centering
+\begin{tabular}{lccc}
+\toprule
+System & Key points hit (\%) & Wrong & Harmful \\
+\midrule
+S1 plain  & \textbf{82.8} & 5 & 1 \\
+S2 KG     & 51.3 & 9 & 5 \\
+S3 RAG    & 78.2 & 6 & 2 \\
+S4 KG+RAG & 75.6 & 6 & 2 \\
+\bottomrule
+\multicolumn{4}{l}{\footnotesize Wrong and harmful: number of answers out of 60.}
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Paired Sign Tests on Per-Question Key-Point Fraction}
+\label{tab:sign}
+\centering
+\begin{tabular}{llccccc}
+\toprule
+A & B & A wins & B wins & Ties & p & p (Holm) \\
+\midrule
+S1 & S2 & 32 & 6  & 22 & $<$0.001 & $<$0.001 \\
+S1 & S3 & 9  & 3  & 48 & 0.146 & 0.237 \\
+S1 & S4 & 17 & 3  & 40 & 0.003 & 0.008 \\
+S4 & S2 & 24 & 6  & 30 & 0.001 & 0.006 \\
+S4 & S3 & 4  & 11 & 45 & 0.118 & 0.237 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Abstention and citations.} S2 said ``not enough evidence'' on 18 questions; those answers hit 1.4\% of key points, its other 42 hit 72.5\%. S3 and S4 cited evidence in 57 and 58 answers, with one invalid citation in all 240 (a mis-copied PMID). Mean tokens per answer were 511, 662, 1,562 and 1,710 for S1--S4.
+
+\textbf{Prompt ablation.} On the October S2 answers the automatic grader agreed well with ChatGPT (key points weighted $\kappa$ = 0.81; wrong 0.68; harmful 0.73) but was stricter (43.7\% vs 51.3\%), so Table~\ref{tab:ablation} uses its grades only. The drift check matched October in score (44.1\%) and abstentions (17), although only 9 of 60 answers had identical wording: the API is not deterministic at temperature 0.
+
+\begin{table}[t]
+\caption{S2 With Strict and Fallback Prompts (Automatic Grader)}
+\label{tab:ablation}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Arm & Key pts (\%) & Abst. & Wrong & Harm. \\
+\midrule
+S2 strict, Oct        & 43.7 & 18 & 5 & 3 \\
+S2 strict, Nov        & 44.1 & 17 & 4 & 3 \\
+S2 fallback, Nov      & \textbf{77.3} & 0 & 6 & 2 \\
+\midrule
+S1 plain (reference)  & 81.5 & 0 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fallback prompt raised S2 by 33.6 points (95\% CI 23.8 to 43.6; better on 33 questions, worse on 2; p $<$ 0.001), removed all abstentions, and did not add wrong or harmful answers (McNemar p = 1.0). The gain was largest on the 18 former abstentions (0\% to 78.9\%) but also clear on the other 42 (62.3\% to 76.6\%). Fallback S2 trailed S1 by only 4.2 points (95\% CI $-$8.5 to 0.0; p = 0.17). It cited a KG fact in just 21 answers, which scored 69.0\%, against 81.8\% for the 39 that cited none.
+
+\section{Error Analysis}
+We tagged all 152 failed answers (any key point missed, or marked wrong) with fixed rules on the stored evidence (Table~\ref{tab:fail}). Most of S2's failures are abstentions or KG gaps, where none of the ten facts concerns an entity named in the question; most failures of the other systems match no rule and are answers that were correct but incomplete.
+
+\begin{table}[t]
+\caption{Failed Answers by Rule-Based Failure Type}
+\label{tab:fail}
+\centering
+\begin{tabular}{lcccccc}
+\toprule
+System & Failed & Abst. & KG gap & Flat & Outd. & None \\
+\midrule
+S1 & 31 & 0  & --  & --  & --  & 31 \\
+S2 & 47 & 18 & 22  & 6   & --  & 11 \\
+S3 & 35 & 1  & --  & --  & 5   & 29 \\
+S4 & 39 & 1  & 18  & 3   & 5   & 17 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize Flat = wrong answer citing an unconditioned indication or}\\
+\multicolumn{7}{l}{\footnotesize contraindication; Outd. = wrong answer citing an abstract older}\\
+\multicolumn{7}{l}{\footnotesize than the reference guideline. Tags overlap; -- = not applicable.}
+\end{tabular}
+\end{table}
+
+\textit{KG gaps.} PrimeKG has no ``complication of'' or ``first-line treatment'' relation and lacks, for example, any edge between an SGLT2 inhibitor and heart failure. For complications of uncontrolled hypertension (HTN014) the facts shown were gene and exposure associations; strict S2 abstained and scored 0 of 4 while the others scored 3 of 4.
+
+\textit{Flat facts.} Contraindications are stored without conditions such as kidney-function thresholds, and three of S2's five harmful answers repeated one (e.g. glyburide contraindicated in kidney disease, T2D020). When a fact fits exactly, the KG helps: for metformin with impaired kidney function (T2D005), S2 and S4 scored 4 of 4 against 3 of 4 for S1 and S3.
+
+\textit{Outdated abstracts.} For the general blood-pressure target (HTN003), S1 gave the current $<$130/80~mmHg, while S3 and S4, shown 2015--2018 reviews, gave an older target and were marked harmful.
+
+\section{Discussion}
+The ablation changes how the KG result should be read. Most of S2's deficit came from telling the model to rely on the evidence, not from PrimeKG itself. Free to fall back, S2 came close to the plain model with no extra errors. It got there mostly by ignoring the facts, so the KG did little harm in that setting, and little good. One untested explanation for the overall result is that a large model has seen such textbook guideline questions many times in training; we offer it only as a hypothesis. If it holds, evidence helps only when it is relevant, conditioned and current. In practice this suggests (1) recent, guideline-level corpora or recency-aware ranking, (2) conditions attached to KG contraindications, and (3) prompts that let the model fall back on its own knowledge, which we confirmed for the KG system. Our scores measure correctness and coverage, not whether claims are supported by their citations, so the traceability that retrieval adds is not captured here.
+
+\textbf{Limitations.} The study is small (60 questions). The main grader is an LLM from the same family as the answering model, checked by one human on 20 answers, and the harm measure is unvalidated. Reference answers were written by the team and not reviewed by a clinician. The evidence volume and answer length differed between systems. The model's stated knowledge cutoff (June 2024) precedes most of our 2025--2026 references. The ablation covers S2 only, with a different, smaller grader whose numbers are not comparable with ChatGPT's. No patient data were used, and the system is a research prototype, not a clinical tool.
+
+\section{Conclusion}
+With only the evidence varied, neither PrimeKG facts, PubMed abstracts nor both improved a strong LLM on 60 guideline questions. Literature retrieval came closest, and most of the KG system's apparent failure was caused by the prompt. For retrieval to help, evidence must be relevant, conditioned and current, and the prompt must let the model set aside evidence that does not fit. Code, questions, prompts and stored responses are available at \url{https://github.com/sneha5566/UROP}.
+
+\section*{Acknowledgment}
+We thank Dr. Avinash Potluri for his guidance. ChatGPT (OpenAI) and qwen3.8-27b (Alibaba) were used as graders, Claude (Anthropic) assisted with code and language editing, as did a grammar checker (\textcolor{red}{[TODO: tool name]}); the authors checked all content and take responsibility for it.
+
+\begin{thebibliography}{00}
+\bibitem{singhal2023} K. Singhal et al., ``Large language models encode clinical knowledge,'' \textit{Nature}, vol. 620, pp. 172--180, 2023.
+\bibitem{ji2023} Z. Ji et al., ``Survey of hallucination in natural language generation,'' \textit{ACM Comput. Surv.}, vol. 55, no. 12, pp. 1--38, 2023.
+\bibitem{lewis2020} P. Lewis et al., ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \textit{Proc. NeurIPS}, 2020, pp. 9459--9474.
+\bibitem{xiong2024} G. Xiong, Q. Jin, Z. Lu, and A. Zhang, ``Benchmarking retrieval-augmented generation for medicine,'' in \textit{Findings of ACL}, 2024, pp. 6233--6251.
+\bibitem{pan2024} S. Pan, L. Luo, Y. Wang, C. Chen, J. Wang, and X. Wu, ``Unifying large language models and knowledge graphs: A roadmap,'' \textit{IEEE Trans. Knowl. Data Eng.}, vol. 36, no. 7, pp. 3580--3599, 2024.
+\bibitem{wu2024} J. Wu, J. Zhu, Y. Qi, J. Chen, M. Xu, F. Menolascina, and V. Grau, ``Medical Graph RAG: Towards safe medical large language model via graph retrieval-augmented generation,'' arXiv:2408.04187, 2024.
+\bibitem{edge2024} D. Edge et al., ``From local to global: A graph RAG approach to query-focused summarization,'' arXiv:2404.16130, 2024.
+\bibitem{jin2021} D. Jin, E. Pan, N. Oufattole, W.-H. Weng, H. Fang, and P. Szolovits, ``What disease does this patient have? A large-scale open domain question answering dataset from medical exams,'' \textit{Appl. Sci.}, vol. 11, no. 14, p. 6421, 2021.
+\bibitem{pal2022} A. Pal, L. K. Umapathi, and M. Sankarasubbu, ``MedMCQA: A large-scale multi-subject multi-choice dataset for medical domain question answering,'' in \textit{Proc. Conf. Health, Inference, and Learning (CHIL)}, PMLR vol. 174, 2022, pp. 248--260.
+\bibitem{jin2019} Q. Jin, B. Dhingra, Z. Liu, W. Cohen, and X. Lu, ``PubMedQA: A dataset for biomedical research question answering,'' in \textit{Proc. EMNLP-IJCNLP}, 2019, pp. 2567--2577.
+\bibitem{chandak2023} P. Chandak, K. Huang, and M. Zitnik, ``Building a knowledge graph to enable precision medicine,'' \textit{Sci. Data}, vol. 10, art. 67, 2023.
+\bibitem{xiao2023} S. Xiao, Z. Liu, P. Zhang, and N. Muennighoff, ``C-Pack: Packaged resources to advance general Chinese embedding,'' arXiv:2309.07597, 2023.
+\bibitem{zheng2023} L. Zheng et al., ``Judging LLM-as-a-judge with MT-Bench and Chatbot Arena,'' in \textit{Proc. NeurIPS Datasets and Benchmarks Track}, 2023.
+\bibitem{openai2025} OpenAI, ``gpt-oss-120b \& gpt-oss-20b model card,'' arXiv:2508.10925, 2025.
+\bibitem{ada2026} American Diabetes Association Professional Practice Committee for Diabetes, ``Standards of Care in Diabetes---2026,'' \textit{Diabetes Care}, vol. 49, suppl. 1, 2026.
+\bibitem{jones2025} D. W. Jones et al., ``2025 AHA/\allowbreak ACC/\allowbreak AANP/\allowbreak AAPA/\allowbreak ABC/\allowbreak ACCP/\allowbreak ACPM/\allowbreak AGS/\allowbreak AMA/\allowbreak ASPC/\allowbreak NMA/\allowbreak PCNA/\allowbreak SGIM guideline for the prevention, detection, evaluation and management of high blood pressure in adults,'' \textit{Hypertension}, vol. 82, no. 10, pp. e212--e316, 2025.
+\bibitem{virani2023} S. S. Virani et al., ``2023 AHA/ACC/ACCP/ASPC/NLA/PCNA guideline for the management of patients with chronic coronary disease,'' \textit{Circulation}, vol. 148, no. 9, pp. e9--e119, 2023.
+\bibitem{holm1979} S. Holm, ``A simple sequentially rejective multiple test procedure,'' \textit{Scand. J. Statist.}, vol. 6, no. 2, pp. 65--70, 1979.
+\end{thebibliography}
+
+\end{document}

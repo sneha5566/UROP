@@ -1,0 +1,132 @@
+# NEEDS TEAM REVIEW (drafted 2026-10-13, not yet checked by the team).
+#
+# Hand-made lookup used by src/linking/entity_linker.py BEFORE exact/fuzzy
+# matching against PrimeKG names. Keys are matched case-insensitively after
+# the same normalisation as node names (lowercase, punctuation -> space), so
+# "GLP-1" and "glp 1" are the same key. Plural forms are listed explicitly.
+#
+# This file only says which PrimeKG nodes a phrase refers to. It adds no facts
+# to the KG. Every name under `terms` was checked to exist in PrimeKG
+# (Azilsartan was not found, so it is left out of "arb").
+
+# Phrase -> one of our three disease keys (config/seed_nodes.yaml).
+# The linker returns all seed nodes of that disease.
+diseases:
+  t2d: type_2_diabetes
+  t2dm: type_2_diabetes
+  type 2 diabetes: type_2_diabetes
+  type ii diabetes: type_2_diabetes
+  # Assumption: in our question set an unqualified "diabetes" means type 2.
+  diabetes: type_2_diabetes
+  htn: hypertension
+  high blood pressure: hypertension
+  high bp: hypertension
+  cad: coronary_artery_disease
+  # Coronary heart disease is treated as the same disease as CAD (team to confirm).
+  chd: coronary_artery_disease
+  coronary heart disease: coronary_artery_disease
+  ischemic heart disease: coronary_artery_disease
+  ischaemic heart disease: coronary_artery_disease
+  # Added 2026-10-19 (see terms below): drugs that treat hypertension.
+  antihypertensive: hypertension
+  antihypertensives: hypertension
+  anti hypertensive: hypertension
+  anti hypertensives: hypertension
+
+# Phrase -> exact PrimeKG node names (any type). All matching nodes are returned.
+terms:
+  mi: [myocardial infarction]
+  heart attack: [myocardial infarction]
+  ckd: [chronic kidney disease]
+  bp: [Abnormal systemic blood pressure]
+  blood pressure: [Abnormal systemic blood pressure]
+  aspirin: [Acetylsalicylic acid]
+  # Drug classes -> member drugs (PrimeKG has single drugs, not classes).
+  statin: &statins [Atorvastatin, Simvastatin, Rosuvastatin, Pravastatin, Lovastatin, Fluvastatin, Pitavastatin]
+  statins: *statins
+  ace inhibitor: &acei [Lisinopril, Enalapril, Ramipril, Captopril, Perindopril, Benazepril, Quinapril, Fosinopril, Trandolapril, Moexipril]
+  ace inhibitors: *acei
+  acei: *acei
+  arb: &arb [Losartan, Valsartan, Irbesartan, Candesartan, Olmesartan, Telmisartan, Eprosartan]
+  arbs: *arb
+  sglt2: &sglt2 [Empagliflozin, Dapagliflozin, Canagliflozin, Ertugliflozin]
+  sglt2 inhibitor: *sglt2
+  sglt2 inhibitors: *sglt2
+  glp 1: &glp1 [Liraglutide, Semaglutide, Dulaglutide, Exenatide, Lixisenatide]
+  glp 1 agonist: *glp1
+  glp 1 agonists: *glp1
+  glp 1 receptor agonist: *glp1
+  glp 1 receptor agonists: *glp1
+  dpp 4: &dpp4 [Sitagliptin, Saxagliptin, Linagliptin, Alogliptin, Vildagliptin]
+  dpp 4 inhibitor: *dpp4
+  dpp 4 inhibitors: *dpp4
+  # --- Added 2026-10-19, before any benchmark answer was seen, because 26/60
+  # questions linked nothing or only the disease (NOTES.md). Members are
+  # common drugs of each class, capped at 8, every name checked to exist as a
+  # PrimeKG drug node. Not in PrimeKG, so left out: glibenclamide (PrimeKG
+  # calls it glyburide), torsemide (it is "Torasemide"), finerenone,
+  # plain "insulin" / NPH / regular insulin.
+  nsaid: &nsaid [Ibuprofen, Naproxen, Diclofenac, Celecoxib, Indomethacin, Meloxicam, Ketorolac, Piroxicam]
+  nsaids: *nsaid
+  nonsteroidal anti inflammatory drug: *nsaid
+  nonsteroidal anti inflammatory drugs: *nsaid
+  non steroidal anti inflammatory drug: *nsaid
+  non steroidal anti inflammatory drugs: *nsaid
+  beta blocker: &bb [Metoprolol, Atenolol, Bisoprolol, Carvedilol, Propranolol, Nebivolol, Labetalol, Nadolol]
+  beta blockers: *bb
+  sulfonylurea: &su [Glimepiride, Glipizide, Glyburide, Gliclazide, Tolbutamide, Chlorpropamide]
+  sulfonylureas: *su
+  sulphonylurea: *su
+  sulphonylureas: *su
+  calcium channel blocker: &ccb [Amlodipine, Nifedipine, Felodipine, Diltiazem, Verapamil, Nicardipine, Lercanidipine, Isradipine]
+  calcium channel blockers: *ccb
+  ccb: *ccb
+  ccbs: *ccb
+  # Includes the "thiazide-like" diuretics (chlorthalidone, indapamide, metolazone).
+  thiazide: &thz [Hydrochlorothiazide, Chlorthalidone, Indapamide, Chlorothiazide, Metolazone, Bendroflumethiazide]
+  thiazides: *thz
+  thiazide diuretic: *thz
+  thiazide diuretics: *thz
+  thiazide like diuretic: *thz
+  thiazide like diuretics: *thz
+  loop diuretic: &loop [Furosemide, Bumetanide, Torasemide, Etacrynic acid]
+  loop diuretics: *loop
+  mineralocorticoid receptor antagonist: &mra [Spironolactone, Eplerenone]
+  mineralocorticoid receptor antagonists: *mra
+  mra: *mra
+  mras: *mra
+  # Anticoagulants = vitamin K antagonist + DOACs + heparins/fondaparinux.
+  anticoagulant: &anticoag [Warfarin, Apixaban, Rivaroxaban, Dabigatran etexilate, Edoxaban, Heparin, Enoxaparin, Fondaparinux]
+  anticoagulants: *anticoag
+  anticoagulation: *anticoag
+  oral anticoagulant: *anticoag
+  oral anticoagulants: *anticoag
+  oral anticoagulation: *anticoag
+  doac: &doac [Apixaban, Rivaroxaban, Dabigatran etexilate, Edoxaban]
+  doacs: *doac
+  noac: *doac
+  noacs: *doac
+  antiplatelet: &antiplt [Acetylsalicylic acid, Clopidogrel, Ticagrelor, Prasugrel, Dipyridamole, Cilostazol, Ticlopidine]
+  antiplatelets: *antiplt
+  antiplatelet therapy: *antiplt
+  antiplatelet drug: *antiplt
+  antiplatelet drugs: *antiplt
+  # PrimeKG has no plain "insulin" drug node, only the named insulins.
+  insulin: &insulin [Insulin human, Insulin glargine, Insulin detemir, Insulin degludec, Insulin lispro, Insulin aspart, Insulin glulisine]
+  insulins: *insulin
+  thiazolidinedione: &tzd [Pioglitazone, Rosiglitazone, Troglitazone]
+  thiazolidinediones: *tzd
+  tzd: *tzd
+  tzds: *tzd
+  glitazone: *tzd
+  glitazones: *tzd
+  # PrimeKG's node is named "atrial fibrillation (disease)", so the plain
+  # phrase never matched exactly (and fuzzy scored below 90).
+  atrial fibrillation: [atrial fibrillation (disease)]
+  afib: [atrial fibrillation (disease)]
+
+# Phrases never linked on their own. These are HPO "clinical modifier" nodes
+# (type effect/phenotype) that are ordinary English words. They can still be
+# part of a longer mention ("chronic kidney disease").
+ignore: [chronic, acute, severe, mild, moderate, progressive, recurrent,
+         episodic, frequent, very frequent, occasional, very rare, obligate, onset]

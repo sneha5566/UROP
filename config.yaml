@@ -1,0 +1,228 @@
+# config.yaml — all tunable settings live here (CLAUDE.md rule 6).
+# Values marked TODO are placeholders to be decided by the team.
+
+project:
+  seed: 42
+  diseases:                     # scope fixed by CLAUDE.md section 2
+    - Type 2 Diabetes
+    - Hypertension
+    - Coronary Artery Disease
+
+paths:
+  raw_dir: data/raw
+  primekg_csv: data/raw/dataverse_files/kg.csv
+  processed_dir: data/processed
+  dev_slice_dir: data/dev_slice
+  cache_dir: data/cache
+  results_dir: results
+
+kg:
+  hops: 2                       # 1–2 hop neighbourhood around disease nodes
+  max_facts: 50                 # cap on facts returned by kg.loader.get_subgraph
+  seed_nodes_file: config/seed_nodes.yaml   # disease -> PrimeKG node indexes (team-reviewed)
+  clean_parquet: data/processed/kg_clean.parquet
+  use_dev_slice: true           # develop on the small slice by default (rule 4)
+  # Relations dropped when reading kg.csv: huge, and not useful for answering
+  # questions about our three diseases (drug-drug synergy, tissue expression).
+  exclude_relations:
+    - drug_drug
+    - anatomy_protein_present
+    - anatomy_protein_absent
+  # Temporary ordering used by get_subgraph to pick which facts to keep (M1 only;
+  # real ranking is M3). Listed relations come first, in this order; any other
+  # relation comes after them.
+  relation_priority:
+    - indication
+    - contraindication
+    - off-label use
+    - disease_phenotype_positive
+    - disease_phenotype_negative
+    - exposure_disease
+    - disease_protein
+    - disease_disease
+    - drug_effect
+    - drug_protein
+
+linking:
+  method: abbreviation+exact+fuzzy   # see src/linking/entity_linker.py
+  abbreviations_file: config/abbreviations.yaml   # hand-made, NEEDS TEAM REVIEW
+  node_types: [disease, drug, gene/protein, effect/phenotype]
+  max_ngram: 6                  # longest phrase (in words) tried as a mention
+  min_chars: 3                  # shorter mentions ignored unless in abbreviations file
+  fuzzy_threshold: 90           # rapidfuzz ratio (0-100); below this = no match
+  fuzzy_min_chars: 6            # fuzzy matching only for mentions at least this long
+
+retrieval:
+  graph:
+    top_n_facts: 50             # facts returned by get_subgraph_for_question
+    hops: 2
+    # Every fact in the neighbourhood is ranked (2-hop: 33k-69k facts per
+    # disease). Their embeddings are computed once per seed set and saved here.
+    fact_embedding_cache: data/cache/fact_embeddings
+    # Question-type hints: if the question contains one of `keywords` (whole
+    # words, case-insensitive; a plural "s" is allowed), facts whose PrimeKG
+    # relation is in `relations` get `relation_boost` added to their similarity
+    # score. Hand-made, needs team review.
+    relation_boost: 0.05
+    question_type_hints:
+      - keywords: [gene, protein, genetic, genetics]
+        relations: [disease_protein]
+      - keywords: [drug, treat, treated, treating, treatment, medication]
+        relations: [indication, off-label use]
+      - keywords: [avoid, avoided, unsafe, contraindicated, contraindication]
+        relations: [contraindication]
+      - keywords: [symptom, sign]
+        relations: [disease_phenotype_positive]
+      - keywords: [side effect, cause, adverse, harm]   # "causes"/"harms" match via plural s
+        relations: [drug_effect]
+      - keywords: [exposure, risk factor]
+        relations: [exposure_disease]
+  docs:
+    top_k_abstracts: 5          # default k for src/rag/index.search (ablation: e.g. 3 vs 10)
+    embedding_model: BAAI/bge-small-en-v1.5   # sentence-transformers model name
+    # bge models expect this prefix on the QUESTION (not on the abstracts)
+    query_instruction: "Represent this sentence for searching relevant passages: "
+    index_type: numpy_cosine    # plain numpy dot product on normalised vectors
+    index_dir: data/processed/pubmed_index
+    max_chunk_words: 350        # split title+abstract only if longer than this
+    embed_batch_size: 64
+
+pubmed:
+  entrez_email_env: NCBI_EMAIL     # read from .env / environment, never hard-coded
+  api_key_env: NCBI_API_KEY        # optional, raises rate limit to 10/s
+  raw_dir: data/raw/pubmed         # one <disease>.jsonl per disease
+  max_results_per_query: 1000
+  requests_per_second: 3           # NCBI limit without an API key
+  efetch_batch_size: 200           # PMIDs per efetch request
+  sort: relevance
+  # One query per disease. Each is combined with `filters` using AND.
+  # The NOT part drops short non-research article types, which PubMed's
+  # relevance sort favoured (2026-10-13 fetch: 605 case reports, 343 comments,
+  # 199 editorials, 73 letters out of 2,970 records). Changing this string
+  # makes pubmed_fetch re-download (the query is stored in <disease>.meta.json).
+  queries:
+    type_2_diabetes: '"Diabetes Mellitus, Type 2"[MeSH]'
+    hypertension: '"Hypertension"[MeSH]'
+    coronary_artery_disease: '"Coronary Artery Disease"[MeSH]'
+  # Per-question top-up (src/rag/topup.py): a query built from the question's
+  # linked entities + lifestyle terms, AND the question's disease (always),
+  # AND the same filters; results join only that question's search pool.
+  # Cached by query.
+  topup:
+    enabled: true
+    lifestyle_terms_file: config/lifestyle_terms.yaml   # PubMed queries only, NOT KG linking
+    max_results: 20
+    cache_dir: data/cache/pubmed_topup
+  filters: 'hasabstract AND english[lang] AND 2015:2026[dp] NOT (Case Reports[pt] OR Comment[pt] OR Editorial[pt] OR Letter[pt])'
+
+llm:
+  # ONE provider per benchmark run, no automatic fallback: every answer in a
+  # run must come from the same model. Provider + model go into every cache
+  # key and every result line.
+  # groq for the whole benchmark (decided 2026-10-19): Gemini's free tier is
+  # 20 requests/day. The 2 Gemini answers of 2026-10-15 are pilot only.
+  provider: groq                   # gemini | groq
+  max_output_tokens: 2048
+  seed: 42
+  cache_dir: data/cache/llm        # one json per (provider, model, prompt, params) hash
+                                   # + usage_<provider>.json (daily call counter)
+  max_retries: 5                   # total tries on a retryable error
+  retry_status_codes: [429, 500, 502, 503]   # rate limited / server error / overloaded
+  retry_initial_wait_s: 15         # then 30, 60, 120 s
+  gemini:                          # google-genai SDK
+    # Picked 2026-10-15 from models.list(): newest stable full Flash model
+    # (not preview, not lite, not the moving "gemini-flash-latest" alias).
+    model: gemini-3.8-flash
+    api_key_env: GEMINI_API_KEY    # read from .env (wins over the shell environment)
+    # 1.0 = Google's default. Google's Gemini 3.8 Flash guide (checked
+    # 2026-10-15) says temperature/top_p/top_k are deprecated for this model and
+    # "ignored by the backend"; older Gemini 3 docs warn that values below 1.0
+    # can cause looping. Reproducibility comes from the cache. See NOTES.md.
+    temperature: 1.0
+    thinking_level: LOW            # lowest level gemini-3.8-flash accepts (MINIMAL -> HTTP 400)
+    requests_per_minute: 5
+    # Google's free-tier quota for this model is 20 requests/day per project
+    # (429 RESOURCE_EXHAUSTED on 2026-10-15, quotaId
+    # GenerateRequestsPerDayPerProjectPerModel-FreeTier). Cache hits are free.
+    requests_per_day: 20
+  groq:                            # backup provider, OpenAI-compatible REST API (httpx)
+    # Picked 2026-10-15 from GET /openai/v1/models: largest Groq "production"
+    # chat model with strict JSON-schema output. (qwen/qwen3.8-27b is newer but
+    # "preview": Groq says not for production use and may remove it.)
+    model: openai/gpt-oss-120b
+    api_key_env: GROQ_API_KEY
+    temperature: 0                 # honoured by Groq, so CLAUDE.md's 0 applies
+    reasoning_effort: low          # gpt-oss: low | medium | high (like Gemini's LOW)
+    requests_per_minute: 30
+    requests_per_day: 1000         # from Groq's x-ratelimit headers, 2026-10-15
+    tokens_per_minute: 8000        # same headers; prompt + answer (incl. reasoning) tokens
+    # From Groq's 429 on 2026-10-19 ("tokens per day (TPD): Limit 200000").
+    # Not enforced per call (Groq's 429 does that, and we then wait for the
+    # reset time it gives); run_benchmark.py warns before a run that won't fit.
+    tokens_per_day: 200000
+    # Estimate used by the tokens/minute limiter BEFORE a call (corrected with
+    # Groq's real count after it): len(prompt)/chars_per_token + expected_output_tokens.
+    chars_per_token: 4
+    expected_output_tokens: 500
+
+questions:                         # scripts/merge_questions.py (team-written question set)
+  drafts_dir: data/questions/drafts  # one csv per disease, written by the team
+  out_csv: data/questions/questions.csv
+  columns: [id, disease, type, question, reference_answer, key_points, source]
+  types: [treatment, drugs_to_avoid_or_safety, genes_or_genetics,
+          symptoms_or_complications, multi_hop]
+  # Disease name as written in the drafts -> the key our code uses
+  # (pubmed.queries, config/seed_nodes.yaml). questions.csv stores the key.
+  disease_names:
+    Type 2 Diabetes Mellitus: type_2_diabetes
+    Hypertension: hypertension
+    Coronary Artery Disease: coronary_artery_disease
+  id_prefixes:                     # ids must be <prefix><number>, e.g. CAD001 (or CAD-01)
+    type_2_diabetes: T2D
+    hypertension: HTN
+    coronary_artery_disease: CAD
+  key_points_sep: " | "
+  key_points_min: 2
+  key_points_max: 4
+  # Two questions are near-duplicates if rapidfuzz token_sort_ratio (0-100,
+  # word order ignored) is at least this. Untuned; the closest pairs are
+  # always printed so a human can judge.
+  near_duplicate_ratio: 85
+
+grading:                           # blind human grading of the benchmark answers (scripts/make_grading_files.py, score_grades.py)
+  results_file: results/run_main.jsonl
+  out_dir: grading                 # grade_<prefix>.xlsx per disease (prefix from questions.id_prefixes) + key file
+  key_file: key_DO_NOT_OPEN.csv    # row_id -> system; graders must not open it
+  shuffle_seed: 42                 # row order inside each file; fixed so the files can be rebuilt identically
+  # Human spot-check of the ChatGPT grades (scripts/make_human_check.py, compare_human_gpt.py)
+  human_check_file: human_check.xlsx
+  human_check_n: 20                # spread evenly over diseases (7/7/6) and systems (5 each), distinct questions
+  human_check_seed: 7
+  hit_tolerance: 1                 # key_points_hit agrees if |human - ChatGPT| <= this
+  # Automatic grader for the S2 prompt arm (scripts/auto_grade.py, review items 1 + 3).
+  # Non-OpenAI family on purpose (the answering model is OpenAI gpt-oss); on 2026-11-27
+  # qwen/qwen3.8-27b was the only non-OpenAI chat model on Groq. Same provider client as
+  # the answers, but its own cache folder (and so its own usage/rate-limit counter).
+  auto:
+    model: qwen/qwen3.8-27b
+    reasoning_effort: none         # fixed before any grading; no hidden reasoning tokens
+    cache_dir: data/cache/llm_grader
+    tokens_per_minute: 8000        # Groq x-ratelimit-limit-tokens for this model, 2026-11-27
+    requests_per_day: 1000         # same headers
+    out_file: results/auto_grades.csv
+
+systems:
+  ids: [plain, kg, rag, kg_rag]    # S1-S4 (CLAUDE.md section 3)
+  kg_facts_in_prompt: 10           # top facts shown as [F1]..; was 20, F8-F20 mostly unrelated (NOTES.md)
+  abstracts_in_prompt: 5           # top abstracts from rag.index.search shown as [PMID:..]
+  max_abstract_words: 300          # longer chunks are cut (none were at 2026-10-15)
+  prompt_variant: strict           # strict = main experiment | fallback = S2 prompt arm (review item 3)
+
+verification:
+  model: TODO                      # defaults to llm.model if left empty
+  labels: [Supported, Not supported, Contradicted]
+
+eval:
+  benchmarks: [MedQA, MedMCQA, PubMedQA]
+  keyword_filter: []               # TODO: disease keywords; record counts in NOTES.md
+  significance_test: TODO          # e.g. McNemar (paired)

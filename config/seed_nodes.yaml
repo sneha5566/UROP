@@ -1,0 +1,52 @@
+# Reviewed by team (2026-10-12).
+#
+# Seed nodes for the KG loader (M1). The loader will start from these nodes and
+# take their 1–2 hop neighbourhood. Indexes are PrimeKG `x_index` values read
+# from data/raw/dataverse_files/kg.csv (checked 2026-10-12).
+#
+# Rules used to pick seeds:
+#   - main:    the single node that best matches the disease name.
+#   - grouped: MONDO_grouped nodes that look like the SAME disease (synonym or
+#              "susceptibility to" entry), not subtypes or complications.
+#   - Narrower subtypes (e.g. "type 2 diabetes nephropathy") are NOT seeds;
+#     they can still be reached as 1-hop neighbours.
+
+type_2_diabetes:
+  # MONDO 5148 "type 2 diabetes mellitus" (MONDO) – exact name match, 343 facts.
+  main: 28208
+  grouped:
+    # 95076 "diabetes mellitus, noninsulin-dependent" (MONDO_grouped) – old
+    # synonym for type 2 diabetes; already linked to 28208. Only 4 facts.
+    - 95076
+  # Not seeds: 33575 "diabetes mellitus (disease)" is the PARENT (covers type 1,
+  # gestational, rare syndromes); 97071 "type 2 diabetes nephropathy" is a subtype.
+
+hypertension:
+  # No plain MONDO node is named "hypertension". The best match is the grouped
+  # node 36035 "hypertension" (MONDO_grouped, ids 1200_1134_15512_5080_100078),
+  # 454 facts incl. 103 indications.
+  main: 36035
+  grouped:
+    # 33577 "hypertensive disorder" (MONDO 5044) – team decision: INCLUDED.
+    # Almost the same drug facts as 36035 (307 contraindications / 103
+    # indications) plus 17 exposure and 4 phenotype facts. Caveat: it is
+    # broader (children include ocular, intracranial and pulmonary
+    # hypertension), but those children are not seeds themselves.
+    - 33577
+    # 97762 "hypertension, essential, susceptibility to" – genetic-risk entry for
+    # essential (ordinary) hypertension. Only 1 fact; low impact either way.
+    - 97762
+  # Not seeds: malignant (35930), renal (35929), pulmonary (38437, 27519) and
+  # benign (36320) hypertension – subtypes or different conditions.
+
+coronary_artery_disease:
+  # MONDO 5010 "coronary artery disease" (MONDO) – exact name match, 543 facts.
+  main: 36187
+  grouped:
+    # 97690 "coronary heart disease, susceptibility to" – genetic-risk entry for
+    # the same disease; already linked to 36187. Only 3 facts.
+    - 97690
+  # 83824 "myocardial infarction" (MONDO_grouped, 329 facts) – team decision:
+  # EXCLUDED. A heart attack is a complication of CAD, not CAD itself.
+  # Not seeds: 27440 "coronary artery disease, autosomal dominant" (rare
+  # inherited subtype), 38044 "coronary atherosclerosis" (narrower child).

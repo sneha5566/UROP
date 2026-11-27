@@ -1,0 +1,21 @@
+# Pinned to the exact versions installed in .venv (Python 3.11), 2026-10-12/13.
+pandas==3.0.6
+pyarrow==26.0.0
+networkx==3.6.1
+python-dotenv==1.2.4
+tqdm==4.70.1
+PyYAML==6.0.3
+numpy==2.4.6
+biopython==1.88
+sentence-transformers==6.1.0
+rapidfuzz==3.14.6          # fuzzy string matching for entity linking
+google-genai==2.31.0       # Gemini SDK, used only in src/llm/client.py (installed 2026-10-15)
+httpx==0.28.1              # Groq REST calls in src/llm/client.py (already installed via google-genai)
+# Pulled in by sentence-transformers; pinned because they change embeddings.
+torch==2.14.1
+transformers==5.19.0
+openpyxl==3.1.5           # .xlsx grading files (scripts/make_grading_files.py, score_grades.py; installed 2026-10-24)
+matplotlib==3.11.2        # PNG figures in scripts/make_report.py (installed 2026-10-24; pulls in pillow 13.0.0)
+
+# Testing
+pytest==9.1.1
