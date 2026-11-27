@@ -98,7 +98,7 @@ Fig.~\ref{fig:pipeline} shows the pipeline. S1 gets no evidence, S2 ten KG facts
 
 \textbf{Questions and development.} The team wrote 60 questions, four per disease for each of five types (treatment, drug safety, genetics, complications, multi-hop), each with a reference answer drawn mainly from ADA and AHA/ACC guidelines \cite{ada2026,jones2025,virani2023} and 3--4 key points. There is no separate test set. The pipeline was built on three development questions outside the 60; the only later change was two linking rules, made after checking how many of the 60 questions linked and before any answer was generated. Nothing was changed after answers were seen.
 
-\textbf{Grading.} The 240 answers were shuffled with system identity and citation labels removed and graded by ChatGPT for key points covered, any wrong statement, and potential harm. One author re-graded 20 answers blind. We compare per-question key-point fractions with exact sign tests (Holm-corrected over five pairs \cite{holm1979}) and give bootstrap 95\% CIs (10,000 resamples).
+\textbf{Grading.} The 240 answers were shuffled with system identity and citation labels removed and graded by ChatGPT (GPT-4) for key points covered, any wrong statement, and potential harm. One author re-graded 20 answers blind. We compare per-question key-point fractions with exact sign tests (Holm-corrected over five pairs \cite{holm1979}) and give bootstrap 95\% CIs (10,000 resamples).
 
 \textbf{Prompt ablation.} To test whether the strict prompt caused S2's abstentions, we re-ran S2 with a \emph{fallback} prompt that differs in two instructions only: use and cite the relevant items, and if the evidence is irrelevant or insufficient, answer from your own knowledge. The same ten facts were shown. On the same day we re-ran the strict prompt as a drift check. These answers, the October S2 answers and the S1 answers were graded blind by \texttt{qwen/qwen3.8-27b}, a non-OpenAI model on Groq, with a written rubric. The plan was written down before the runs; grading S1 this way was added afterwards.
 
@@ -201,7 +201,7 @@ The ablation changes how the KG result should be read. Most of S2's deficit came
 With only the evidence varied, neither PrimeKG facts, PubMed abstracts nor both improved a strong LLM on 60 guideline questions. Literature retrieval came closest, and most of the KG system's apparent failure was caused by the prompt. For retrieval to help, evidence must be relevant, conditioned and current, and the prompt must let the model set aside evidence that does not fit. Code, questions, prompts and stored responses are available at \url{https://github.com/sneha5566/UROP}.
 
 \section*{Acknowledgment}
-We thank Dr. Avinash Potluri for his guidance. ChatGPT (OpenAI) and qwen3.8-27b (Alibaba) were used as graders, Claude (Anthropic) assisted with code and language editing, as did a grammar checker (Grammarly); the authors checked all content and take responsibility for it.
+We thank Dr. Avinash Potluri for his guidance. ChatGPT (GPT-4, OpenAI) and qwen3.8-27b (Alibaba) were used as graders, Claude (Anthropic) assisted with code and language editing, as did a grammar checker (Grammarly); the authors checked all content and take responsibility for it.
 
 \begin{thebibliography}{00}
 \bibitem{singhal2023} K. Singhal et al., ``Large language models encode clinical knowledge,'' \textit{Nature}, vol. 620, pp. 172--180, 2023.
